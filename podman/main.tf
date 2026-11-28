@@ -13,8 +13,7 @@ provider "docker" {
 }
 
 resource "docker_image" "ubuntu_systemd" {
-  # shortcut: tag is latest, pin a version when the build must repeat exactly
-  name         = "docker.io/geerlingguy/docker-ubuntu2204-ansible:latest"
+  name         = "docker.io/geerlingguy/docker-ubuntu2204-ansible@sha256:a1adbf8f7e960647a11efb9da79799c2c1aa47daab219a63085d117fbc0dc8fd"
   keep_locally = true
 }
 
