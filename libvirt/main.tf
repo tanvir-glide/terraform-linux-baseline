@@ -60,19 +60,26 @@ resource "terraform_data" "run_ansible_baseline" {
   triggers_replace = [
     libvirt_domain.vm.id,
     sha1(join("", [
-      for f in fileset("${path.module}/../ansible/roles", "**/*.yml") :
-      filesha1("${path.module}/../ansible/roles/${f}")
+      for f in concat(["playbook.yml"], tolist(fileset("${path.module}/../ansible", "roles/**/*"))) :
+      filesha1("${path.module}/../ansible/${f}")
     ])),
   ]
 
   provisioner "local-exec" {
     working_dir = "${path.module}/../ansible"
-    command     = <<-EOT
-      ansible-playbook -i "${libvirt_domain.vm.network_interface[0].addresses[0]}," \
-        -u ubuntu \
-        --private-key ~/.ssh/libvirt_test \
-        --skip-tags tailscale,lynis \
-        playbook.yml
+    environment = {
+      # shortcut: host key check is off, fine for a throwaway VM, use known_hosts for a real server
+      ANSIBLE_HOST_KEY_CHECKING = "False"
+      VM_IP                     = libvirt_domain.vm.network_interface[0].addresses[0]
+      KEY                       = pathexpand(var.ssh_key_path)
+    }
+    command = <<-EOT
+      PORT=22
+      nc -z -w2 "$VM_IP" 2222 && PORT=2222
+      ansible -i "$VM_IP," all -u ubuntu --private-key "$KEY" \
+        -e ansible_port=$PORT -m wait_for_connection -a timeout=180
+      ansible-playbook -i "$VM_IP," -u ubuntu --private-key "$KEY" \
+        -e ansible_port=$PORT --skip-tags tailscale,lynis playbook.yml
     EOT
   }
 }

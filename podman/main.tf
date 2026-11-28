@@ -39,12 +39,11 @@ resource "docker_container" "test_server" {
 }
 
 resource "terraform_data" "run_ansible_baseline" {
-  # shortcut: playbook.yml is not hashed, use -replace when only it changes
   triggers_replace = [
     docker_container.test_server.id,
     sha1(join("", [
-      for f in fileset("${path.module}/../ansible/roles", "**/*.yml") :
-      filesha1("${path.module}/../ansible/roles/${f}")
+      for f in concat(["playbook.yml"], tolist(fileset("${path.module}/../ansible", "roles/**/*"))) :      
+      filesha1("${path.module}/../ansible/${f}")
     ])),
   ]
 
