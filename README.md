@@ -1,5 +1,11 @@
 # terraform-linux-baseline
 
+[![Terraform CI](https://github.com/tanvir-glide/terraform-linux-baseline/actions/workflows/terraform.yml/badge.svg)](https://github.com/tanvir-glide/terraform-linux-baseline/actions/workflows/terraform.yml)
+![Terraform](https://img.shields.io/badge/Terraform-1.4%2B-7B42BC?style=flat-square&logo=terraform&logoColor=white)
+![Libvirt](https://img.shields.io/badge/Libvirt%2FKVM-Ubuntu%2024.04-E95420?style=flat-square&logo=linux&logoColor=white)
+![Podman](https://img.shields.io/badge/Podman-Ubuntu%2022.04%20%7C%20Rootless-892CA0?style=flat-square&logo=podman&logoColor=white)
+![License](https://img.shields.io/badge/License-GPLv3-blue?style=flat-square)
+
 Two Terraform targets that create a test server and then run the
 [ansible-linux-baseline](https://github.com/tanvir-glide/ansible-linux-baseline)
 playbook against it:
