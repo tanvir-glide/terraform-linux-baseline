@@ -21,6 +21,7 @@ in one place.
 - [Usage](#usage)
   - [Libvirt](#libvirt)
   - [Podman](#podman)
+- [Verified Run](#verified-run)
 - [Tested on](#tested-on)
 - [Design Decisions](#design-decisions)
 - [Lessons learned](#lessons-learned)
@@ -43,6 +44,8 @@ container - and runs the [ansible-linux-baseline](https://github.com/tanvir-glid
 - [x] The Ansible baseline runs over SSH from a `terraform_data` provisioner.
 - [x] Verified: UFW active, fail2ban active, SSH on port 2222, zram active,
       `swap.img` removed.
+- [x] Verified: UFW active, fail2ban active, SSH on port 2222, `swap.img` removed
+- [ ] zram is not active. See [Known issues](#known-issues)
 
 ### Podman target
 
@@ -63,6 +66,7 @@ container - and runs the [ansible-linux-baseline](https://github.com/tanvir-glid
   git submodule update --init --recursive
   ```
 * `ansible-playbook` installed on the host (the provisioner runs it locally, not inside the target).
+* * `nc` (netcat). On Debian, the package is `netcat-openbsd`
 
 ### libvirt target
 
@@ -85,7 +89,7 @@ container - and runs the [ansible-linux-baseline](https://github.com/tanvir-glid
   ssh-keygen -t ed25519 -f ~/.ssh/libvirt_test -N ""
   ```
 
-  The default key path is `~/.ssh/libvirt_test`. To use another key, run `terraform apply -var "ssh_key_path=~/.ssh/other_key"`.
+  The default key path is `~/.ssh/libvirt_test`. To use another key, run `terraform apply -var "ssh_key_path=~/.ssh/other_key"`. To use another key, run `terraform apply -var "ssh_key_path=~/.ssh/other_key"`
 
 * The Ubuntu Noble cloud image downloaded and placed at `libvirt/noble-server-cloudimg-amd64.img` (from https://cloud-images.ubuntu.com/noble/current/). The image is gitignored - it is 593 MB and should not live in the repository.
 
@@ -133,6 +137,8 @@ Expected: `degraded` (or `running`), `Status: active` for UFW, and `active` for 
 
 > **Note the port:** the baseline moves SSH to `2222`, so `ssh` without `-p 2222` times out once the playbook has run.
 
+> A second `terraform apply` is safe. The provisioner finds the open SSH port by itself.
+
 Delete the VM and its volumes:
 
 ```bash
@@ -160,6 +166,15 @@ terraform destroy
 ```
 
 > The default socket path is for user ID `1000`. For another user ID, run `terraform apply -var "podman_socket=unix:///run/user/$(id -u)/podman/podman.sock"`.
+
+## Verified run
+
+| Run | Command | Time | Result |
+| --- | --- | --- | --- |
+| First | `terraform apply` | 7 min 32 s | `ok=30 changed=12 failed=0` |
+| Second | `terraform apply -replace=terraform_data.run_ansible_baseline` | 39 s | `ok=28 changed=0 failed=0` |
+
+The second run changes nothing. The provisioner finds SSH on port 2222 by itself.
 
 ## Tested on
 
@@ -219,12 +234,24 @@ terraform destroy
 - **Ignore runtime defaults:** Add `ignore_changes` in the `lifecycle` block for `network_mode`, `pid_mode`, and `ulimit` blocks. Avoid hardcoding `ulimit` numbers because host limits differ across machines.
 - **Replacement triggers destroy bugs:** Forced container replacement can trigger a Podman destroy error and block `-replace` or apply steps. Fixing drift with `ignore_changes` stops needless container replacement.
 
+## Known issues
+
+- **zram is not active on the libvirt VM.** `zramswap.service` fails with
+  `Module zram not found`. The cloud image has `linux-modules-<kernel>` only.
+  The module is in `linux-modules-extra-<kernel>`. The apt upgrade installs a
+  new kernel, and the VM keeps the old kernel until a reboot. The Ansible task
+  that starts zram has `failed_when: false`, so the playbook reports `ok`.
+  `systemctl is-system-running` shows `degraded`. The planned fix is in
+  `ansible-linux-baseline`: install the matching modules package, reboot after
+  a kernel upgrade, and fail the task when the service fails.
+
 ## TODO
 
 ### libvirt
 - [ ] Pin the cloud image to a stable release instead of a daily build, or document the daily URL explicitly
 - [ ] Use `for_each` to create Debian, Ubuntu, and Rocky VMs from their respective cloud images. The Ansible role already has `debian.yml` and `redhat.yml` vars
 - [ ] Add a `validation` block to `disk_bytes` (minimum 5 GiB) and `memory_mb` (minimum 1024).
+- [ ] Fix zram on Ubuntu (see Known issues)
 
 ### podman
 - [ ] Use `for_each` to create a Debian, an Ubuntu, and a Rocky container
