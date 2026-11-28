@@ -16,6 +16,11 @@ variable "base_image" {
 variable "memory_mb" {
   type    = number
   default = 2048
+
+  validation {
+    condition     = var.memory_mb >= 1024
+    error_message = "Set memory_mb to 1024 or higher!"
+  }
 }
 
 variable "vcpu" {
@@ -26,6 +31,11 @@ variable "vcpu" {
 variable "disk_bytes" {
   type    = number
   default = 8 * 1024 * 1024 * 1024
+
+  validation {
+    condition     = var.disk_bytes >= 5 * 1024 * 1024 * 1024
+    error_message = "Set disk_bytes to at least 5 GiB."
+  }
 }
 
 variable "ssh_key_path" {

@@ -252,9 +252,9 @@ The second run changes nothing. The provisioner finds SSH on port 2222 by itself
 ## TODO
 
 ### libvirt
-- [ ] Pin the cloud image to a stable release instead of a daily build, or document the daily URL explicitly
+- [x] Pin the cloud image to a stable release instead of a daily build, or document the daily URL explicitly
 - [ ] Use `for_each` to create Debian, Ubuntu, and Rocky VMs from their respective cloud images. The Ansible role already has `debian.yml` and `redhat.yml` vars
-- [ ] Add a `validation` block to `disk_bytes` (minimum 5 GiB) and `memory_mb` (minimum 1024).
+- [x] Add a `validation` block to `disk_bytes` (minimum 5 GiB) and `memory_mb` (minimum 1024).
 - [ ] Fix zram on Ubuntu (see Known issues)
 
 ### podman
