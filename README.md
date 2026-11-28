@@ -48,8 +48,6 @@ container - and runs the [ansible-linux-baseline](https://github.com/tanvir-glid
 - [x] cloud-init injects an SSH key and creates the `ubuntu` user on first
       boot.
 - [x] The Ansible baseline runs over SSH from a `terraform_data` provisioner.
-- [x] Verified: UFW active, fail2ban active, SSH on port 2222, zram active,
-      `swap.img` removed.
 - [x] Verified: UFW active, fail2ban active, SSH on port 2222, `swap.img` removed
 - [ ] zram is not active. See [Known issues](#known-issues)
 
@@ -72,7 +70,7 @@ container - and runs the [ansible-linux-baseline](https://github.com/tanvir-glid
   git submodule update --init --recursive
   ```
 * `ansible-playbook` installed on the host (the provisioner runs it locally, not inside the target).
-* * `nc` (netcat). On Debian, the package is `netcat-openbsd`
+* `nc` (netcat). On Debian, the package is `netcat-openbsd`
 
 ### libvirt target
 
@@ -95,7 +93,7 @@ container - and runs the [ansible-linux-baseline](https://github.com/tanvir-glid
   ssh-keygen -t ed25519 -f ~/.ssh/libvirt_test -N ""
   ```
 
-  The default key path is `~/.ssh/libvirt_test`. To use another key, run `terraform apply -var "ssh_key_path=~/.ssh/other_key"`. To use another key, run `terraform apply -var "ssh_key_path=~/.ssh/other_key"`
+  The default key path is `~/.ssh/libvirt_test`. To use another key, run `terraform apply -var "ssh_key_path=~/.ssh/other_key"`.
 
 * The Ubuntu Noble cloud image downloaded and placed at `libvirt/noble-server-cloudimg-amd64.img` (from https://cloud-images.ubuntu.com/noble/current/). The image is gitignored - it is 593 MB and should not live in the repository.
 
@@ -265,5 +263,4 @@ The second run changes nothing. The provisioner finds SSH on port 2222 by itself
 
 ### Repo-wide
 - [ ] Add a screenshot (or a text transcript) of the verify commands to the README
-- [ ] Wire the `ansible/` Molecule scenarios into CI so a role change fails the build, not just `terraform validate`
 - [ ] Add a second target for a cloud provider (Hetzner, DigitalOcean), reusing the same `../ansible` playbook
