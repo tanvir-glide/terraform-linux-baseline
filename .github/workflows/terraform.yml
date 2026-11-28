@@ -4,39 +4,57 @@ name: Terraform CI
 on:
   push:
     branches: [main]
+    paths:
+      - ".github/**"
+      - "libvirt/**"
+      - "podman/**"
+      - ".gitmodules"
+      - "ansible/**"
   pull_request:
     branches: [main]
+    paths:
+      - ".github/**"
+      - "libvirt/**"
+      - "podman/**"
+      - ".gitmodules"
+      - "ansible/**"
 
 permissions:
   contents: read
 
 jobs:
-  terraform:
-    name: Terraform Format and Validate
+  terraform-static:
+    name: Terraform Format, Validate, and Lint
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           submodules: recursive
 
       - name: Set up Terraform
-        uses: hashicorp/setup-terraform@v3
+        uses: hashicorp/setup-terraform@b9cd54e3c34968f3731675e89c3eb689e3c3c1d0
         with:
           terraform_wrapper: true
+
+      - name: Install TFLint
+        uses: terraform-linters/setup-tflint@v4
 
       - name: Check Terraform formatting
         run: terraform fmt -check -recursive
 
-      - name: Init and validate libvirt target
+      - name: Init, validate, and lint libvirt target
         working-directory: libvirt
         run: |
           terraform init -backend=false -input=false
           terraform validate
+          tflint --init
+          tflint
 
-      - name: Init and validate podman target
+      - name: Init, validate, and lint podman target
         working-directory: podman
         run: |
           terraform init -backend=false -input=false
           terraform validate
+          tflint --init
+          tflint
