@@ -33,7 +33,7 @@ jobs:
           submodules: recursive
 
       - name: Set up Terraform
-        uses: hashicorp/setup-terraform@b9cd54e3c34968f3731675e89c3eb689e3c3c1d0
+        uses: hashicorp/setup-terraform@v3
         with:
           terraform_wrapper: true
 
