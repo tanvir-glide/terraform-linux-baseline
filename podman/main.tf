@@ -37,23 +37,10 @@ resource "docker_container" "test_server" {
   }
 }
 
-resource "terraform_data" "run_ansible_baseline" {
-  triggers_replace = [
-    docker_container.test_server.id,
-    sha1(join("", [
-      for f in concat(["playbook.yml"], tolist(fileset("${path.module}/../ansible", "roles/**/*"))) :
-      filesha1("${path.module}/../ansible/${f}")
-    ])),
-  ]
-
-  provisioner "local-exec" {
-    working_dir = "${path.module}/../ansible"
-    command     = <<-EOT
-      podman exec ${var.container_name} systemctl is-system-running --wait || true
-      ansible-playbook -i "${var.container_name}," \
-        -c containers.podman.podman \
-        --skip-tags tailscale,lynis \
-        playbook.yml
-    EOT
-  }
+module "baseline" {
+  source          = "../modules/ansible_baseline"
+  target_id       = docker_container.test_server.id
+  inventory       = var.container_name
+  connection_args = ["-c", "containers.podman.podman"]
+  pre_command     = "podman exec ${var.container_name} systemctl is-system-running --wait || true"
 }
