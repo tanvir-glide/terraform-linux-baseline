@@ -17,7 +17,8 @@ playbook against it:
   Podman
 
 Both targets share the same `ansible/` submodule, so the hardening logic lives
-in one place.
+in one place. Both targets also call the same Terraform module,
+`modules/ansible_baseline/`, to run the playbook.
 
 ## Table of Contents
 
@@ -73,7 +74,10 @@ container - and runs the [ansible-linux-baseline](https://github.com/tanvir-glid
   git submodule update --init --recursive
   ```
 * `ansible-playbook` installed on the host (the provisioner runs it locally, not inside the target).
-* `nc` (netcat). On Debian, the package is `netcat-openbsd`
+* The Ansible collections that the role needs:
+  ```bash
+  ansible-galaxy collection install -r ansible/requirements.yml
+  ```
 
 ### libvirt target
 
@@ -82,6 +86,11 @@ container - and runs the [ansible-linux-baseline](https://github.com/tanvir-glid
   sudo usermod -aG libvirt "$USER"
   # log out and back in
   ```
+* The package that provides `mkisofs`. The libvirt provider calls it to make
+  the cloud-init ISO. Find the name on your system with
+  `rpm -qf "$(which mkisofs)"` or `dpkg -S "$(which mkisofs)"`
+* On Rocky Linux and other RHEL-family systems, the libvirt service can be
+  `virtqemud` and not `libvirtd`. Use the name that exists on your system
 * A storage pool named `default`, active and auto-started:
   ```bash
   virsh pool-list --all
@@ -90,6 +99,12 @@ container - and runs the [ansible-linux-baseline](https://github.com/tanvir-glid
   sudo virsh pool-build default
   sudo virsh pool-start default
   sudo virsh pool-autostart default
+  ```
+* An active network named `default`, set to auto-start:
+  ```bash
+  virsh net-list --all
+  virsh net-start default
+  virsh net-autostart default
   ```
 * An SSH keypair. Terraform reads the public key and gives it to cloud-init,
   which installs it in the `ubuntu` account:
@@ -100,6 +115,9 @@ container - and runs the [ansible-linux-baseline](https://github.com/tanvir-glid
   `terraform apply -var "ssh_key_path=~/.ssh/other_key"`.
 
 * The Ubuntu Noble cloud image downloaded and placed at `libvirt/noble-server-cloudimg-amd64.img` (from https://cloud-images.ubuntu.com/noble/current/). The image is gitignored - it is 593 MB and should not live in the repository.
+
+> The VM uses VNC for its display, not SPICE. QEMU on RHEL 9 and later does not
+> include SPICE, so a VM with a SPICE device fails to start.
 
 ### podman target
 
@@ -150,7 +168,8 @@ Expected: `running`, no failed units, `/dev/zram0` in the swap list,
 
 > **Note the port:** the baseline moves SSH to `2222`, so `ssh` without `-p 2222` times out once the playbook has run.
 
-> A second `terraform apply` is safe. The provisioner finds the open SSH port by itself.
+> A second `terraform apply` is safe. The module tests port 2222 with bash and
+> uses port 22 if port 2222 is closed.
 
 > The first apply reboots the VM once. Ubuntu installs a new kernel during the
 > upgrade, and the zram module must match the running kernel. The first run also
@@ -196,8 +215,9 @@ terraform destroy
 | Target | Command | Time | Result |
 | --- | --- | --- | --- |
 | libvirt, first run | `terraform apply` | 10 min 56 s | `ok=34 changed=14 failed=0` |
-| libvirt, re-run | `terraform apply -replace=terraform_data.run_ansible_baseline` | 1 min 6 s | `ok=32 changed=2 failed=0` |
-| libvirt, 2nd re-run | `terraform apply -replace=terraform_data.run_ansible_baseline` | 37 s | `ok=31 changed=0 failed=0`|
+| libvirt, re-run | `terraform apply -replace=module.baseline.terraform_data.run` | 1 min 6 s | `ok=32 changed=2 failed=0` |
+| libvirt, 2nd re-run | `terraform apply -replace=module.baseline.terraform_data.run` | 37 s | `ok=31 changed=0 failed=0`|
+| libvirt, re-run after the module refactor | `terraform apply -replace=module.baseline.terraform_data.run` | 4 min 37 s | `ok=32 changed=2 failed=0` |
 | podman, first run | `terraform apply` | 6 min 4 s | `ok=30 changed=11 failed=0` |
 
 > The first re-run can show `changed=2` when apt finds new packages. The next re-run shows `changed=0`.
@@ -209,7 +229,8 @@ password login off, and root login off. The checks pass again after a reboot.
 
 ## Tested on
 
-- Host OS: Debian Linux with rootless Podman
+- Host OS: Debian Linux with rootless Podman. The libvirt target also ran on
+  Rocky Linux <version>
 - libvirt target: Ubuntu 24.04 daily cloud image, KVM on an i3-6100U with 8 GB RAM
 - podman target: Ubuntu 22.04 container with systemd, rootless Podman
 
@@ -230,6 +251,13 @@ password login off, and root login off. The checks pass again after a reboot.
   `192.168.122.x` leases, so a new VM on an old IP triggers a "host key
   changed" error. This is fine for a throwaway VM. Use `known_hosts` for a
   real server
+- **One shared module runs the playbook**: `modules/ansible_baseline/` holds the
+  `ansible-playbook` command, the skip tags, and the trigger hash. Each target
+  passes only its inventory and its connection arguments. The hash covers every
+  file in `ansible/`, so a change to `ansible.cfg` or `group_vars/` also runs the
+  playbook again
+- **The SSH port is tested with bash, not `nc`**: the module opens a TCP
+  connection with `/dev/tcp`. This needs no extra package
 - **The role reboots the host during the run**: a kernel upgrade needs a reboot
   before the matching zram module can load. The reboot is skipped in
   containers. It is a shortcut: put it behind a variable before the role
@@ -281,8 +309,18 @@ password login off, and root login off. The checks pass again after a reboot.
 
 - **A re-run needs to find the SSH port.** The baseline moves SSH from port 22 to
   2222, so a provisioner that always uses port 22 cannot connect on the second
-  apply. The provisioner now tests port 2222 first, then waits for the
+  apply. The module now tests port 2222 first, then waits for the
   connection with `wait_for_connection`.
+
+- **SPICE is not in QEMU on RHEL 9 and later.** The libvirt provider adds a
+  SPICE device by default. The domain then fails with `spice graphics are not
+  supported with this QEMU`. The VM is headless, so the `graphics` block in
+  `libvirt/main.tf` uses VNC.
+
+- **A missing Ansible collection fails late.** The error `couldn't resolve
+  module/action` appears when the play reaches the first task that uses the
+  collection. Install all collections from `ansible/requirements.yml` before
+  the first apply.
 
 ### podman
 - **Default values cause drift:** Podman sets default values for `network_mode`, `pid_mode`, and `ulimit` blocks when a container starts. Terraform reads those values back and marks them as changes that force replacement.
@@ -300,6 +338,10 @@ password login off, and root login off. The checks pass again after a reboot.
 
 ## Known Issues
 - **The role is not fully idempotent.** A re-run reports `changed=2: Reboot to load the new kernel (Debian)` reboots when `/var/run/reboot-required` exists, and `Set permissions on auth.log` reports a change on `/var/log/auth.log`
+- **A collection warning appears on `ansible-core` 2.16.** The log shows
+  `Collection community.general does not support Ansible version 2.16.19`. The
+  playbook still runs. Upgrade `ansible-core` or pin an older collection
+  version in `ansible/requirements.yml`
 
 ## TODO
 
@@ -315,4 +357,5 @@ password login off, and root login off. The checks pass again after a reboot.
 
 ### Repo-wide
 - [ ] Add a `verify.sh` that runs the checks, and use it in the README and in CI
+- [ ] Pin the collection versions in `ansible/requirements.yml`
 - [ ] Add a second target for a cloud provider (Hetzner, DigitalOcean), reusing the same `../ansible` playbook
