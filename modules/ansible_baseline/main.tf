@@ -2,7 +2,7 @@ locals {
   ansible_dir = "${path.module}/../../ansible"
   # Everything except the VCS metadata itself: the playbook and roles change
   # the VM, .github/.gitignore do not, so they must not trigger a re-run.
-  files       = [for f in fileset(local.ansible_dir, "**") : f if !startswith(f, ".git")]
+  files = [for f in fileset(local.ansible_dir, "**") : f if !startswith(f, ".git")]
 
   connection_args = concat(
     var.connection.user != null ? ["-u", var.connection.user] : [],
