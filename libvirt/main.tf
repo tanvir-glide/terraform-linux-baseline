@@ -74,18 +74,13 @@ module "baseline" {
   environment = {
     # shortcut: host key check is off, fine for a throwaway VM, use known_hosts for a real server
     ANSIBLE_HOST_KEY_CHECKING = "False"
-    VM_IP                     = local.vm_ip
-    KEY                       = pathexpand(var.ssh_key_path)
   }
 
-  pre_command = <<-EOT
-    PORT=22
-    timeout 2 bash -c "exec 3<>/dev/tcp/$VM_IP/2222" 2>/dev/null && PORT=2222
-    ansible -i "$VM_IP," all -u ubuntu --private-key "$KEY" \
-      -e ansible_port=$PORT -m wait_for_connection -a timeout=180
-  EOT
-
-  connection_args = ["-u", "ubuntu", "--private-key", "\"$KEY\"", "-e", "ansible_port=$PORT"]
+  # The playbook's first play waits for SSH and picks port 2222 or 22.
+  connection = {
+    user        = "ubuntu"
+    private_key = pathexpand(var.ssh_key_path)
+  }
 }
 
 output "vm_ip" {

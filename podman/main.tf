@@ -38,9 +38,8 @@ resource "docker_container" "test_server" {
 }
 
 module "baseline" {
-  source          = "../modules/ansible_baseline"
-  target_id       = docker_container.test_server.id
-  inventory       = var.container_name
-  connection_args = ["-c", "containers.podman.podman"]
-  pre_command     = "podman exec ${var.container_name} systemctl is-system-running --wait || true"
+  source     = "../modules/ansible_baseline"
+  target_id  = docker_container.test_server.id
+  inventory  = var.container_name
+  connection = { type = "containers.podman.podman" }
 }

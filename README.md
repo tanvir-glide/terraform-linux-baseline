@@ -168,8 +168,9 @@ Expected: `running`, no failed units, `/dev/zram0` in the swap list,
 
 > **Note the port:** the baseline moves SSH to `2222`, so `ssh` without `-p 2222` times out once the playbook has run.
 
-> A second `terraform apply` is safe. The module tests port 2222 with bash and
-> uses port 22 if port 2222 is closed.
+> A second `terraform apply` is safe. The playbook's first play waits for
+> either SSH port to answer, then runs on the one that did (2222 on a
+> hardened host, 22 on a fresh one).
 
 > The first apply reboots the VM once. Ubuntu installs a new kernel during the
 > upgrade, and the zram module must match the running kernel. The first run also
@@ -309,8 +310,10 @@ password login off, and root login off. The checks pass again after a reboot.
 
 - **A re-run needs to find the SSH port.** The baseline moves SSH from port 22 to
   2222, so a provisioner that always uses port 22 cannot connect on the second
-  apply. The module now tests port 2222 first, then waits for the
-  connection with `wait_for_connection`.
+  apply. The playbook's first play waits for either port to answer, then pins
+  `ansible_port` to the one that did and runs `wait_for_connection`. The old
+  probe-then-wait order in Terraform picked port 22 before sshd was up and
+  then waited on the wrong port after a reboot.
 
 - **SPICE is not in QEMU on RHEL 9 and later.** The libvirt provider adds a
   SPICE device by default. The domain then fails with `spice graphics are not

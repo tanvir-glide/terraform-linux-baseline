@@ -8,19 +8,17 @@ variable "inventory" {
   description = "Host name or IP address that Ansible connects to."
 }
 
-variable "connection_args" {
-  type        = list(string)
-  description = "Extra ansible-playbook arguments that set how to connect."
-}
-
-variable "pre_command" {
-  type        = string
-  default     = ""
-  description = "Shell command to run before the playbook."
+variable "connection" {
+  description = "How ansible-playbook connects to the target. All fields optional; unset fields are omitted from the command."
+  type = object({
+    user        = optional(string, null)
+    private_key = optional(string, null)
+    type        = optional(string, null)
+  })
+  default = {}
 }
 
 variable "environment" {
   type    = map(string)
   default = {}
 }
-
