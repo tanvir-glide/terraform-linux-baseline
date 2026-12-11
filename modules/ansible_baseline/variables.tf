@@ -4,12 +4,12 @@ variable "target_id" {
 }
 
 variable "inventory" {
+  description = "Host name or IP address that Ansible connects to. No spaces; the value is joined into one command line."
   type        = string
-  description = "Host name or IP address that Ansible connects to."
 }
 
 variable "connection" {
-  description = "How ansible-playbook connects to the target. All fields optional; unset fields are omitted from the command."
+  description = "How ansible-playbook connects to the target. All fields optional; unset fields are omitted from the command. Values are joined into one command line, so they must not contain spaces."
   type = object({
     user        = optional(string, null)
     private_key = optional(string, null)

@@ -1,8 +1,17 @@
 locals {
   ansible_dir = "${path.module}/../../ansible"
-  # Everything except the VCS metadata itself: the playbook and roles change
-  # the VM, .github/.gitignore do not, so they must not trigger a re-run.
-  files = [for f in fileset(local.ansible_dir, "**") : f if !startswith(f, ".git")]
+
+  # Files the run consumes. Only these are hashed into the trigger, so a
+  # docs or molecule change does not re-provision the VM, and VCS metadata
+  # needs no special case.
+  files = setunion(
+    fileset(local.ansible_dir, "playbook.yml"),
+    fileset(local.ansible_dir, "ansible.cfg"),
+    fileset(local.ansible_dir, "requirements.yml"),
+    fileset(local.ansible_dir, "group_vars/**"),
+    fileset(local.ansible_dir, "host_vars/**"),
+    fileset(local.ansible_dir, "roles/**"),
+  )
 
   connection_args = concat(
     var.connection.user != null ? ["-u", var.connection.user] : [],
@@ -14,6 +23,9 @@ locals {
 resource "terraform_data" "run" {
   triggers_replace = [
     var.target_id,
+    # A changed connection or environment must run the playbook again, or the
+    # plan would show no change and the new config would silently do nothing.
+    sha1(jsonencode([var.connection, var.environment])),
     sha1(join("", [for f in sort(local.files) : filesha1("${local.ansible_dir}/${f}")])),
   ]
 
