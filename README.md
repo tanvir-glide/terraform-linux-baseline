@@ -4,9 +4,10 @@
 ![Terraform](https://img.shields.io/badge/Terraform-1.4%2B-7B42BC?style=flat-square&logo=terraform&logoColor=white)
 ![Libvirt](https://img.shields.io/badge/Libvirt%2FKVM-Ubuntu%2024.04-E95420?style=flat-square&logo=linux&logoColor=white)
 ![Podman](https://img.shields.io/badge/Podman-Ubuntu%2022.04%20%7C%20Rootless-892CA0?style=flat-square&logo=podman&logoColor=white)
+![Azure](https://img.shields.io/badge/Azure-Ubuntu%2024.04-0089D6?style=flat-square&logo=microsoftazure&logoColor=white)
 ![License](https://img.shields.io/badge/License-GPLv3-blue?style=flat-square)
 
-Two Terraform targets that create a test server and then run the
+Three Terraform targets that create a test server and then run the
 [ansible-linux-baseline](https://github.com/tanvir-glide/ansible-linux-baseline)
 playbook against it:
 
@@ -15,9 +16,10 @@ playbook against it:
   machine with a real SSH port change
 - **`podman/`** - an Ubuntu 22.04 container with systemd, using rootless
   Podman
+- **`azure/`** - an Ubuntu 24.04 VM in Azure, hardened over its public IP
 
-Both targets share the same `ansible/` submodule, so the hardening logic lives
-in one place. Both targets also call the same Terraform module,
+All targets share the same `ansible/` submodule, so the hardening logic lives
+in one place. All targets also call the same Terraform module,
 `modules/ansible_baseline/`, to run the playbook.
 
 ## Table of Contents
@@ -28,6 +30,7 @@ in one place. Both targets also call the same Terraform module,
 - [Usage](#usage)
   - [Libvirt](#libvirt)
   - [Podman](#podman)
+  - [Azure](#azure)
 - [Verified Run](#verified-run)
 - [Tested on](#tested-on)
 - [Design Decisions](#design-decisions)
@@ -37,8 +40,8 @@ in one place. Both targets also call the same Terraform module,
 
 ## Goal
 
-One `terraform apply` creates a server, either a libvirt/KVM VM or a rootless Podman
-container - and runs the [ansible-linux-baseline](https://github.com/tanvir-glide/ansible-linux-baseline) playbook in it.
+One `terraform apply` creates a server, either a libvirt/KVM VM, a rootless Podman
+container, or an Azure VM - and runs the [ansible-linux-baseline](https://github.com/tanvir-glide/ansible-linux-baseline) playbook in it.
 
 ## Status
 
@@ -62,6 +65,19 @@ container - and runs the [ansible-linux-baseline](https://github.com/tanvir-glid
 - [x] The cgroup settings keep systemd running in the container.
 - [x] The Ansible baseline runs against the container via
       `containers.podman.podman`.
+
+### azure target
+
+- [x] Terraform creates a resource group, a vnet with a subnet, a public IP,
+      and an Ubuntu 24.04 VM.
+- [x] The NSG opens port 22 and port 2222. The baseline moves SSH to 2222, so
+      the playbook probe needs both ports open.
+- [x] Azure creates the admin user and installs the SSH key at VM creation.
+      No cloud-init file is needed.
+- [x] The module trigger uses the VM's UUID, so a recreated VM runs the
+      playbook again.
+- [ ] The config passes `validate` and `tflint`. A real apply is not verified
+      yet.
 
 ## Requirements
 
@@ -125,6 +141,21 @@ container - and runs the [ansible-linux-baseline](https://github.com/tanvir-glid
   ```bash
   systemctl --user enable --now podman.socket
   ```
+
+### azure target
+
+* The `az` CLI, with `az login` done.
+* An Azure subscription. Terraform needs its ID:
+  ```bash
+  az account show --query id -o tsv
+  ```
+* An SSH keypair. Terraform reads the public key and gives it to the VM at
+  creation:
+  ```bash
+  ssh-keygen -t ed25519 -f ~/.ssh/libvirt_test -N ""
+  ```
+  The default key path is `~/.ssh/libvirt_test`. To use another key, run
+  `terraform apply -var "ssh_key_path=~/.ssh/other_key"`.
 
 ## Usage
 
@@ -211,6 +242,38 @@ terraform destroy
 
 > The default socket path is for user ID `1000`. For another user ID, run `terraform apply -var "podman_socket=unix:///run/user/$(id -u)/podman/podman.sock"`.
 
+### azure
+
+```bash
+cd azure
+terraform init
+terraform apply -var "subscription_id=$(az account show --query id -o tsv)"
+```
+
+The first apply creates the network, the public IP, and the VM, and then runs
+the Ansible baseline over SSH. When it finishes, it prints the VM IP:
+
+```text
+vm_ip = "20.101.10.5"
+```
+
+Check the result:
+
+```bash
+VM_IP=$(terraform output -raw vm_ip)
+ssh -p 2222 -i ~/.ssh/libvirt_test "azureuser@${VM_IP}" 'systemctl is-system-running'
+```
+
+Expected: `running`.
+
+> **Note the port:** the baseline moves SSH to `2222`, so `ssh` without `-p 2222` times out once the playbook has run. The NSG allows both ports, so a second `terraform apply` is safe.
+
+Delete everything:
+
+```bash
+terraform destroy
+```
+
 ## Verified run
 
 | Target | Command | Time | Result |
@@ -234,6 +297,8 @@ password login off, and root login off. The checks pass again after a reboot.
   Rocky Linux <version>
 - libvirt target: Ubuntu 24.04 daily cloud image, KVM on an i3-6100U with 8 GB RAM
 - podman target: Ubuntu 22.04 container with systemd, rootless Podman
+- azure target: config verified with `terraform validate` and `tflint`. A real
+  apply is not run yet
 
 ## Design decisions
 
@@ -254,11 +319,16 @@ password login off, and root login off. The checks pass again after a reboot.
   real server
 - **One shared module runs the playbook**: `modules/ansible_baseline/` holds the
   `ansible-playbook` command, the skip tags, and the trigger hash. Each target
-  passes only its inventory and its connection arguments. The hash covers every
+  passes only its inventory and a typed connection object (user, key path,
+  connection type). The hash covers every
   file in `ansible/`, so a change to `ansible.cfg` or `group_vars/` also runs the
   playbook again
-- **The SSH port is tested with bash, not `nc`**: the module opens a TCP
-  connection with `/dev/tcp`. This needs no extra package
+- **Readiness lives in the playbook, not Terraform**: the playbook's first play
+  waits for the SSH port, waits for systemd in containers, and runs
+  `wait_for_connection`. Terraform passes no pre-command, so the connection is
+  written once
+- **The SSH port is tested with bash, not `nc`**: the playbook's first play
+  opens a TCP connection with `/dev/tcp`. This needs no extra package
 - **The role reboots the host during the run**: a kernel upgrade needs a reboot
   before the matching zram module can load. The reboot is skipped in
   containers. It is a shortcut: put it behind a variable before the role
@@ -361,4 +431,5 @@ password login off, and root login off. The checks pass again after a reboot.
 ### Repo-wide
 - [ ] Add a `verify.sh` that runs the checks, and use it in the README and in CI
 - [ ] Pin the collection versions in `ansible/requirements.yml`
-- [ ] Add a second target for a cloud provider (Hetzner, DigitalOcean), reusing the same `../ansible` playbook
+- [x] Add a cloud target: `azure/` reuses the same `../ansible` playbook
+- [ ] Add more cloud targets (Hetzner, DigitalOcean)
