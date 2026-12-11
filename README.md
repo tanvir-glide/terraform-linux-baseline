@@ -320,9 +320,9 @@ password login off, and root login off. The checks pass again after a reboot.
 - **One shared module runs the playbook**: `modules/ansible_baseline/` holds the
   `ansible-playbook` command, the skip tags, and the trigger hash. Each target
   passes only its inventory and a typed connection object (user, key path,
-  connection type). The hash covers every
-  file in `ansible/`, so a change to `ansible.cfg` or `group_vars/` also runs the
-  playbook again
+  connection type). The hash covers the files the run consumes (playbook,
+  roles, `ansible.cfg`), so a role change runs the playbook again, and a docs
+  change does not. A changed connection or environment also runs it again
 - **Readiness lives in the playbook, not Terraform**: the playbook's first play
   waits for the SSH port, waits for systemd in containers, and runs
   `wait_for_connection`. Terraform passes no pre-command, so the connection is
