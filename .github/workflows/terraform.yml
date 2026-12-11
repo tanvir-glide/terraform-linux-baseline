@@ -6,6 +6,7 @@ on:
     branches: [main, dev]
     paths:
       - ".github/**"
+      - "azure/**"
       - "libvirt/**"
       - "podman/**"
       - ".gitmodules"
@@ -15,6 +16,7 @@ on:
     branches: [main]
     paths:
       - ".github/**"
+      - "azure/**"
       - "libvirt/**"
       - "podman/**"
       - ".gitmodules"
@@ -55,6 +57,14 @@ jobs:
 
       - name: Init, validate, and lint podman target
         working-directory: podman
+        run: |
+          terraform init -backend=false -input=false
+          terraform validate
+          tflint --init
+          tflint
+
+      - name: Init, validate, and lint azure target
+        working-directory: azure
         run: |
           terraform init -backend=false -input=false
           terraform validate
