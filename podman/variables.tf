@@ -1,9 +1,11 @@
 variable "container_name" {
-  type    = string
-  default = "test_server"
+  description = "Name of the podman container that the baseline runs against."
+  type        = string
+  default     = "test_server"
 }
 
 variable "podman_socket" {
-  type    = string
-  default = "unix:///run/user/1000/podman/podman.sock"
+  description = "Podman socket the docker provider talks to."
+  type        = string
+  default     = "unix:///run/user/1000/podman/podman.sock"
 }

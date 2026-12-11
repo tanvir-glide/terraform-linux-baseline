@@ -19,6 +19,7 @@ variable "connection" {
 }
 
 variable "environment" {
-  type    = map(string)
-  default = {}
+  description = "Extra environment variables for the ansible-playbook run, e.g. ANSIBLE_HOST_KEY_CHECKING."
+  type        = map(string)
+  default     = {}
 }

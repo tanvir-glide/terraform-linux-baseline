@@ -30,7 +30,8 @@ resource "libvirt_cloudinit_disk" "init" {
   name = "${var.vm_name}-cloudinit.iso"
   pool = var.pool
   user_data = templatefile("${path.module}/user-data.yaml.tftpl", {
-    ssh_key = trimspace(file(pathexpand("${var.ssh_key_path}.pub")))
+    ssh_user = local.ssh_user
+    ssh_key  = trimspace(file("${local.ssh_key_path}.pub"))
   })
 }
 
@@ -63,7 +64,9 @@ resource "libvirt_domain" "vm" {
 }
 
 locals {
-  vm_ip = libvirt_domain.vm.network_interface[0].addresses[0]
+  ssh_user     = var.ssh_user
+  ssh_key_path = pathexpand(var.ssh_key_path)
+  vm_ip        = libvirt_domain.vm.network_interface[0].addresses[0]
 }
 
 module "baseline" {
@@ -78,8 +81,8 @@ module "baseline" {
 
   # The playbook's first play waits for SSH and picks port 2222 or 22.
   connection = {
-    user        = "ubuntu"
-    private_key = pathexpand(var.ssh_key_path)
+    user        = local.ssh_user
+    private_key = local.ssh_key_path
   }
 }
 

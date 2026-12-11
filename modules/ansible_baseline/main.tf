@@ -1,5 +1,7 @@
 locals {
   ansible_dir = "${path.module}/../../ansible"
+  # Everything except the VCS metadata itself: the playbook and roles change
+  # the VM, .github/.gitignore do not, so they must not trigger a re-run.
   files       = [for f in fileset(local.ansible_dir, "**") : f if !startswith(f, ".git")]
 
   connection_args = concat(
@@ -14,6 +16,15 @@ resource "terraform_data" "run" {
     var.target_id,
     sha1(join("", [for f in sort(local.files) : filesha1("${local.ansible_dir}/${f}")])),
   ]
+
+  lifecycle {
+    precondition {
+      # Without this, an uninitialized submodule makes fileset return an empty
+      # set, the hash stays constant, and the failure only appears at apply.
+      condition     = fileexists("${local.ansible_dir}/playbook.yml")
+      error_message = "The ansible submodule is not initialized. Run: git submodule update --init"
+    }
+  }
 
   provisioner "local-exec" {
     working_dir = local.ansible_dir

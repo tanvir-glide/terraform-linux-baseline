@@ -1,21 +1,25 @@
 variable "vm_name" {
-  type    = string
-  default = "test_server"
+  description = "Name of the VM and its disks."
+  type        = string
+  default     = "test_server"
 }
 
 variable "pool" {
-  type    = string
-  default = "default"
+  description = "Name of the libvirt storage pool for the VM disks."
+  type        = string
+  default     = "default"
 }
 
 variable "base_image" {
-  type    = string
-  default = "noble-server-cloudimg-amd64.img"
+  description = "File name of the cloud image in this module's directory, used as the base volume."
+  type        = string
+  default     = "noble-server-cloudimg-amd64.img"
 }
 
 variable "memory_mb" {
-  type    = number
-  default = 2048
+  description = "Memory of the VM in megabytes."
+  type        = number
+  default     = 2048
 
   validation {
     condition     = var.memory_mb >= 1024
@@ -24,13 +28,15 @@ variable "memory_mb" {
 }
 
 variable "vcpu" {
-  type    = number
-  default = 2
+  description = "Number of virtual CPUs for the VM."
+  type        = number
+  default     = 2
 }
 
 variable "disk_bytes" {
-  type    = number
-  default = 8 * 1024 * 1024 * 1024
+  description = "Size of the VM root disk in bytes."
+  type        = number
+  default     = 8 * 1024 * 1024 * 1024
 
   validation {
     condition     = var.disk_bytes >= 5 * 1024 * 1024 * 1024
@@ -39,6 +45,13 @@ variable "disk_bytes" {
 }
 
 variable "ssh_key_path" {
-  type    = string
-  default = "~/.ssh/libvirt_test"
+  description = "Path to the SSH private key; the .pub file of the same name is injected via cloud-init."
+  type        = string
+  default     = "~/.ssh/libvirt_test"
+}
+
+variable "ssh_user" {
+  description = "User the playbook connects as; created by cloud-init with the public key."
+  type        = string
+  default     = "ubuntu"
 }
