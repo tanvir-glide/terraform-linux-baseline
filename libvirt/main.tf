@@ -12,6 +12,11 @@ provider "libvirt" {
   uri = "qemu:///system"
 }
 
+locals {
+  ssh_key_path = pathexpand(var.ssh_key_path)
+  vm_ip        = libvirt_domain.vm.network_interface[0].addresses[0]
+}
+
 resource "libvirt_volume" "ubuntu_base" {
   name   = "noble-base.qcow2"
   pool   = var.pool
@@ -30,7 +35,7 @@ resource "libvirt_cloudinit_disk" "init" {
   name = "${var.vm_name}-cloudinit.iso"
   pool = var.pool
   user_data = templatefile("${path.module}/user-data.yaml.tftpl", {
-    ssh_user = local.ssh_user
+    ssh_user = var.ssh_user
     ssh_key  = trimspace(file("${local.ssh_key_path}.pub"))
   })
 }
@@ -63,12 +68,6 @@ resource "libvirt_domain" "vm" {
 
 }
 
-locals {
-  ssh_user     = var.ssh_user
-  ssh_key_path = pathexpand(var.ssh_key_path)
-  vm_ip        = libvirt_domain.vm.network_interface[0].addresses[0]
-}
-
 module "baseline" {
   source    = "../modules/ansible_baseline"
   target_id = libvirt_domain.vm.id
@@ -81,7 +80,7 @@ module "baseline" {
 
   # The playbook's first play waits for SSH and picks port 2222 or 22.
   connection = {
-    user        = local.ssh_user
+    user        = var.ssh_user
     private_key = local.ssh_key_path
   }
 }

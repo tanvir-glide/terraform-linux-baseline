@@ -32,3 +32,9 @@ variable "ssh_user" {
   type        = string
   default     = "azureuser"
 }
+
+variable "baseline_ssh_port" {
+  description = "SSH port after hardening. Must match linux_baseline_ssh_port in the ansible submodule, or the NSG blocks every re-run."
+  type        = string
+  default     = "2222"
+}

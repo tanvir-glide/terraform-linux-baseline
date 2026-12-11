@@ -13,6 +13,11 @@ provider "azurerm" {
   subscription_id = var.subscription_id
 }
 
+locals {
+  ssh_key_path = pathexpand(var.ssh_key_path)
+  vm_ip        = azurerm_public_ip.ip.ip_address
+}
+
 resource "azurerm_resource_group" "rg" {
   name     = "${var.vm_name}-rg"
   location = var.location
@@ -40,8 +45,9 @@ resource "azurerm_public_ip" "ip" {
   sku                 = "Standard"
 }
 
-# 2222 is open alongside 22 because the baseline moves SSH to 2222; the
-# playbook's probe would otherwise wait on a port the NSG blocks.
+# Port 2222 is open alongside 22 because the baseline moves SSH there; the
+# playbook's probe would otherwise wait on a port the NSG blocks. The
+# default must match linux_baseline_ssh_port in the ansible submodule.
 resource "azurerm_network_security_group" "nsg" {
   name                = "${var.vm_name}-nsg"
   location            = azurerm_resource_group.rg.location
@@ -54,7 +60,7 @@ resource "azurerm_network_security_group" "nsg" {
     access                     = "Allow"
     protocol                   = "Tcp"
     source_port_range          = "*"
-    destination_port_ranges    = ["22", "2222"]
+    destination_port_ranges    = ["22", var.baseline_ssh_port]
     source_address_prefix      = "*"
     destination_address_prefix = "*"
   }
@@ -104,15 +110,10 @@ resource "azurerm_linux_virtual_machine" "vm" {
   }
 }
 
-locals {
+module "baseline" {
+  source = "../modules/ansible_baseline"
   # virtual_machine_id is the VM's UUID, not its name-based resource id: a
   # destroyed and recreated VM gets a new one, so the baseline re-runs.
-  ssh_key_path = pathexpand(var.ssh_key_path)
-  vm_ip        = azurerm_public_ip.ip.ip_address
-}
-
-module "baseline" {
-  source    = "../modules/ansible_baseline"
   target_id = azurerm_linux_virtual_machine.vm.virtual_machine_id
   inventory = local.vm_ip
 
