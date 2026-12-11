@@ -24,7 +24,3 @@ variable "environment" {
   default = {}
 }
 
-variable "skip_tags" {
-  type    = list(string)
-  default = ["tailscale", "lynis"]
-}

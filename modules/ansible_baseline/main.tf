@@ -12,10 +12,17 @@ resource "terraform_data" "run" {
   provisioner "local-exec" {
     working_dir = local.ansible_dir
     environment = var.environment
+    # bash -euo pipefail so a failed pre_command (e.g. wait_for_connection)
+    # aborts instead of the playbook running on and masking the real error.
+    # local-exec defaults to /bin/sh with no set -e.
+    interpreter = ["/bin/bash", "-euo", "pipefail", "-c"]
     command     = <<-EOT
       ${var.pre_command}
+      # tailscale and lynis are skipped: this baseline runs on hosts managed
+      # elsewhere (tailscale joins the network out of band; lynis audit
+      # reports are reviewed separately).
       ansible-playbook -i "${var.inventory}," ${join(" ", var.connection_args)} \
-        --skip-tags ${join(",", var.skip_tags)} playbook.yml
+        --skip-tags tailscale,lynis playbook.yml
     EOT
   }
 }
